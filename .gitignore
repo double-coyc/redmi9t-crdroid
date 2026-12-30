@@ -1,0 +1,34 @@
+# Local working files, backups and private data — never commit
+_work/
+private/
+local/
+backups/
+
+# Firmware, ROM, APK and image binaries (link to official sources instead)
+*.zip
+*.apk
+*.img
+*.bin
+*.elf
+*.mbn
+*.tgz
+*.tar
+*.tar.gz
+*.7z
+*.rar
+
+# Backups, logs and secrets
+*.bak
+*.log
+*.env
+*.pem
+*.key
+cookies*.json
+*_cookies.json
+
+# OS / editor junk
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*~
