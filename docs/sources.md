@@ -57,7 +57,7 @@
 - `QSaharaServer.exe`, `fh_loader.exe`, `XiaoMiFlash.exe` — из MiFlashPro (`_work/tools/MiFlashPro/app/XiaoMiFlash/`).
 - `adb.exe` — platform-tools (`_work/tools/platform-tools/`).
 - `fastboot.exe` — также в MiFlashPro (`BL_To_EDL_Tool`).
-- `prog_firehose_ddr.elf` — no-auth firehose, 660 620 Б, SHA-256 `B059EBB9…015E6` (полный хеш — в локальном `port_trace.txt`/логах). Рядом лежит стоковый `prog_firehose_ddr.elf.stock` (672 124 Б).
+- `prog_firehose_ddr.elf` — no-auth firehose, 660 620 Б, SHA-256 `b059ebb9b328b856053a9109971eb9d310ba68ea0d4df5828f4a043f01f015e6`. Стоковый `prog_firehose_ddr.elf.stock` (672 124 Б) лежит в `_work/rom_v14_fastboot/images/`.
 
 ## 5. Публикации и обсуждения
 

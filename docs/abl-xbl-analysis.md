@@ -55,7 +55,7 @@ LZMA-alone:
 
 - Первые 8 байт: `04 00 00 19 c4 b0 0d 17` (заголовок внутренней секции).
 - Далее (со смещения `+8`) — внутренний UEFI FV: FFS2 GUID по `+0x18`, FvLength `0xdb0c0`, `_FVH` по `+0x30`.
-- Внутри — DXE-драйверы EDK2/QcomModulePkg (видны пути сборки `.../vendor/bootable/bootloader/edk2/...`).
+- Внутри — один UEFI-образ `LinuxLoader` (PE32+, machine `0xaa64`, AArch64) и пути сборки EDK2/QcomModulePkg (`.../vendor/bootable/bootloader/edk2/...`).
 
 Смещения строк в распакованном буфере (897 224 Б):
 
@@ -106,7 +106,7 @@ LZMA-alone:
 
 ### 1.4. Что делать дальше с ABL
 
-1. Установить дизассемблер (capstone/keystone или аналог) локально в `_work` и разобрать AArch64-код внутренних PE32-драйверов.
+1. Установить дизассемблер (capstone/keystone или аналог) локально в `_work` и разобрать AArch64-код образа `LinuxLoader` (PE32+).
 2. Найти xref к строкам `IsAllowUnlock is %d`, `Error Verify Token: %r`, `Token Verify Failed`, `SetDeviceUnlockValue`.
 3. Разобрать обработчик `fastboot`-команд `flashing unlock`, `flashing get_unlock_ability`, `oem unlock`.
 4. Понять, где хранится токен (`devinfo`? `oem_misc1`? `misc`?), что именно проверяется и участвует ли TEE/QSEE.

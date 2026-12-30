@@ -3,8 +3,8 @@
 Журнал того, что уже пробовали, что получилось и что нет, на пути от стоковой MIUI 14 к **crDroid 12.15 Official (Android 16)** на Xiaomi Redmi 9T NFC.
 
 > [!WARNING]
-> **Только Xiaomi Redmi 9T NFC** — кодовое имя `lemon` (модель `M2010J19SY`, платформа SM6115 / Snapdragon 662).
-> Не Redmi 9T Global (`lime`), не POCO M3 (`citrus`) и не любая другая модель.
+> **Журнал относится к Xiaomi Redmi 9T NFC** — кодовое имя `lemon` (модель `M2010J19SY`, платформа SM6115 / Snapdragon 662).
+> Универсальная сборка crDroid `chime` поддерживает также Redmi 9T Global (`lime`) и POCO M3 (`citrus`), но все описанные попытки выполнялись только на `lemon`.
 >
 > **Главный результат:** офлайн-разблокировка загрузчика через EDL и правку `devinfo` **не сработала**. Телефон возвращён в исходное состояние: стоковая MIUI 14, загрузчик заблокирован, `devinfo` восстановлен, данные на месте, crDroid не прошивался.
 >
@@ -98,7 +98,7 @@
 | 9 | Откат: запись 4096 нулей в LUN4 sector 47422 | Успешно (`{All Finished Successfully}`) |
 | 10 | Контрольное чтение после отката | 4096 байт, все нули, SHA-256 `ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7`, ненулевых байт: 0 |
 | 11 | Возврат к обычной загрузке | После передёргивания USB и разъёма аккумулятора телефон загрузился в MIUI 14; состояние снова `locked`/`green` |
-| 12 | Поиск (Google, Google AI Mode) и статический анализ `abl.elf` | Продолжается; см. разделы 4–5 |
+| 12 | Поиск (Google, Google AI Mode) и статический анализ `abl.elf` | Первичный разбор выполнен, дизассемблирование впереди; см. разделы 4–5 |
 
 ### 3.2. Точный паттерн, который писали в `devinfo`
 
@@ -134,7 +134,7 @@
 2. Загрузчик на MIUI 14 (SM6115) его проигнорировал: `ro.boot.flash.locked=1`, `verifiedbootstate=green`, `vbmeta.device_state=locked`.
 3. `adb reboot edl` на заблокированной MIUI не переводит телефон в EDL — только тест-поинт.
 
-Что говорят источники и Google AI Mode (с поправкой на то, что ИИ может ошибаться):
+Вторичные выводы из поиска (Google и Google AI Mode; не проверялись на устройстве, ИИ может ошибаться):
 
 - На SM6115 статус блокировки не сводится к простому флагу в `devinfo`; загрузчик проверяет токен/подпись и аппаратные защиты (RPMB/fuse).
 - Классический трюк с `devinfo` рассчитан на старые платформы (MSM89xx и т.п.), а не на `lemon`/`lime`/`citrus`.
@@ -149,8 +149,8 @@
 
 Подробности и точные смещения — в [docs/abl-xbl-analysis.md](docs/abl-xbl-analysis.md). Кратко на 30.12.2026:
 
-- Стоковый `abl.elf` (208 896 Б) — 32-битный ARM ELF. Полезная нагрузка лежит в UEFI Firmware Volume (`_FVH` по смещению `0x3028`) и сжата LZMA (GUID `EE4E5898-3914-4259-9D6E-DC7BD79403CF`).
-- После распаковки получено 897 224 Б внутреннего FV / DXE-драйверов. В нём найдены строки:
+- Стоковый `abl.elf` (208 896 Б) — ELF32 (ARM). Полезная нагрузка лежит в UEFI Firmware Volume (`_FVH` по смещению `0x3028`) и сжата LZMA (GUID `EE4E5898-3914-4259-9D6E-DC7BD79403CF`).
+- После распаковки получено 897 224 Б внутреннего FV с UEFI-приложением `LinuxLoader` (PE32+, AArch64). В нём найдены строки:
   - `ANDROID-BOOT!`, `androidboot.verifiedbootstate=`, `orange`, `yellow`, `State: Unlocked, AvbSlotVerify returned %a, continue boot`;
   - `IsAllowUnlock is %d`, `Flashing Unlock is not allowed`, `unlocked!`;
   - `Error Get Token Length: %r`, `Token Length: %d`, `Error Get Token: %r`, `token`, `Error Verify Token: %r`, `Token Verify Failed, Reboot the device`;
@@ -159,7 +159,7 @@
   - `Error Verify Edl Token: %r`, `Edl Token Verify Failed`, `Flashing is not allowed in Lock State`.
 - `xbl.elf` (3 992 896 Б, ELF64) содержит цепочки сертификатов Xiaomi, строки `APPSBL`, `OEM_MISC`, `SecBoot`, `PIL`, LZMA-декомпрессор и ресурсы `redmi_lock.bmp.gz`, `redmi_unlock.bmp.gz`, `unlock.bmp.gz`, `destroyed.bmp.gz`. Рабочая гипотеза: XBL загружает и проверяет подпись ABL, поэтому просто пропатчить `abl` не выйдет — сначала нужно проверить это экспериментально и задокументировать.
 
-На момент записи дизассемблера (capstone и т.п.) в окружении нет — следующий шаг — локальная установка и разбор функций около строк токен-проверки.
+Для следующего шага нужен дизассемблер (capstone и т.п.) — разобрать функции около строк токен-проверки.
 
 ---
 
@@ -168,7 +168,7 @@
 Подробности и команды — в [docs/edl-and-devinfo.md](docs/edl-and-devinfo.md) и [docs/troubleshooting.md](docs/troubleshooting.md).
 
 - Вход в EDL: отключить USB, отключить разъём аккумулятора, замкнуть тест-поинт, подключить USB; в диспетчере устройств ждать `Qualcomm HS-USB QDLoader 9008 (COMxx)`. После операций — снять перемычку, подключить аккумулятор, передёрнуть USB.
-- Загрузка firehose: `QSaharaServer.exe -p \\.\COMxx -s 13:prog_firehose_ddr.elf` **из каталога с файлом** (или с абсолютным путём). После ошибки в Sahara устройство может остаться в Sahara — помогает только физическое переподключение.
+- Загрузка firehose: `QSaharaServer.exe -p \\.\COMxx -s 13:prog_firehose_ddr.elf` **строго из каталога с файлом**. После ошибки в Sahara устройство может остаться в Sahara — помогает только физическое переподключение и повторный вход в EDL.
 - `fh_loader.exe`:
   - обязательно `--memoryname=ufs` (иначе «Failed to open device, type:eMMC»);
   - только `--loglevel=0` (при `>=1` чтение обрывается/зависает примерно через 110 с);
@@ -190,7 +190,7 @@
 5. Альтернативы, если офлайн-путь не найдётся: оставить MIUI 14 либо официальный Mi Unlock (интернет, Mi-аккаунт, ожидание).
 
 > [!CAUTION]
-> Перед любой будущей прошивкой/сбросом удалите Google-аккаунт из MIUI: в системе он присутствует (идентификаторы в репозиторий не попадают), иначе возможен FRP. Также сохраните резервные копии `persist`, `modemst*`, `fsg*` — они уже сняты.
+> Перед любой будущей прошивкой/сбросом удалите Google-аккаунт из MIUI (иначе возможен FRP). Также сохраните резервные копии `persist`, `modemst*`, `fsg*`, `devinfo` — они уже сняты.
 
 ---
 

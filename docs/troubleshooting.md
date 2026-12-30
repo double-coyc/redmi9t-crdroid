@@ -6,7 +6,7 @@
 
 | Симптом | Причина | Решение |
 |---|---|---|
-| `Could not find the file 'prog_firehose_ddr.elf'`, `Matching input image for ID 13 not found`, `Sahara protocol error` | `QSaharaServer` запущен из каталога, где нет файла, а путь в `-s` относительный | Запускать из каталога с `prog_firehose_ddr.elf` или указывать абсолютный путь в `-s` |
+| `Could not find the file 'prog_firehose_ddr.elf'`, `Matching input image for ID 13 not found`, `Sahara protocol error` | `QSaharaServer` запущен из каталога, где нет файла, а путь в `-s` относительный | Запускать строго из каталога с `prog_firehose_ddr.elf`; после ошибки/зависания отключить USB, снова войти в EDL тест-поинтом и повторить |
 | Sahara зависает примерно на 90 с после ошибки | Устройство осталось в Sahara / промежуточном состоянии | Отключить USB, снова войти в EDL тест-поинтом, запустить Sahara заново |
 | `fh_loader` пишет, что устройство на Sahara, а не Firehose | Firehose не загружен или сброшен | Повторить вход в EDL и Sahara; после `Сбой запроса дескриптора` — полный сброс питания |
 | `Failed to open device, type:eMMC` | Не указан тип памяти | Добавить `--memoryname=ufs` |
