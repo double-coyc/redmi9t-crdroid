@@ -61,10 +61,12 @@
 
 ## 5. Публикации и обсуждения
 
-- Образец оформления репозитория: `https://github.com/double-coyc/redmi7-lineageos24`.
 - XDA, тема про Redmi 9T (`lime`) и EDL-тестпоинт без официального метода: `https://xdaforums.com/t/4331847/` (инженерная прошивка `LIME_Engineering_QL2880-lime-V065-Q-0613_by-VD171.zip`, пароль `VD171`). Вывод из темы: загрузчик она не разблокирует.
 - XDA, тема об инженерной прошивке POCO M3 (`citrus`, mifirm id 99) — также не про разблокировку.
 - Платные боксы (EMT, UnlockTool, Hydra): по открытым данным — прошивка/восстановление/снятие аккаунта; подтверждённых публичных случаев разблокировки загрузчика `lemon` не найдено, нужны интернет и лицензия.
+- `https://github.com/4B5F5F4B/Xiaomi-bootloader` — README, `fastboot/unlock.py`, `verify/verify.c` (разбор `ginkgo`, MIUI 11). Вторичный источник; использован для сравнения формата токена и ключа. Ключ проверки в `MiTokenDxe` из стокового `xbl.elf` V14 для `lemon` побайтно совпал с `extracted_key` из `verify/verify.c`.
+- `https://github.com/keyarr/oems24-audit` — независимый разбор Qualcomm Verified Boot на Samsung Galaxy S24 Ultra (декомпилированные DXE-модули). Вторичный источник; использован для сопоставления GUID `8E5EFF91-21B6-47D3-AF2B-C15A01E020EC` с `gEfiQcomVerifiedBootProtocolGuid` и метода `VBRwDeviceState` (`+8`, `0` — чтение, `1` — запись). На `lemon` это отдельно не проверялось.
+- `https://github.com/YuKongA/ghostlock-app/issues/727` — вторичное наблюдение о том, что `IsAllowUnlock` (по `frp`) не является гейтом разблокировки и что проверка токена уходит глубже. На нашем устройстве не проверялось.
 
 ## 6. Оговорки
 

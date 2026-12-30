@@ -44,7 +44,7 @@
 5. Через EDL записаны нули в первый сектор `devinfo`, контрольное чтение подтвердило исходное состояние.
 6. Телефон снова штатно загрузился в MIUI 14.
 7. Поиск в Google и Google AI Mode по `lemon`: рабочих бесплатных офлайн-методов для SM6115 нет; инженерные прошивки загрузчик не разблокируют; публичных подтверждённых патчей `abl`/`xbl` для `lemon` нет.
-8. Начато статическое исследование стокового `abl.elf`: распакован LZMA-контейнер UEFI FV, найдены строки токен-проверки и `SetDeviceUnlockValue` (см. [docs/abl-xbl-analysis.md](docs/abl-xbl-analysis.md)).
+8. Выполнен статический анализ стоковых `abl.elf` и `xbl.elf` (без записи в телефон): распакован LZMA-контейнер UEFI FV, разобраны обработчики `flashing unlock`/`flashing lock`, протокол `MiTokenDxe` (генерация токена и его RSA-проверка в XBL) и путь `SetDeviceUnlockValue` через Qualcomm Verified Boot (см. [docs/abl-xbl-analysis.md](docs/abl-xbl-analysis.md)).
 
 ---
 
@@ -98,7 +98,7 @@
 | 9 | Откат: запись 4096 нулей в LUN4 sector 47422 | Успешно (`{All Finished Successfully}`) |
 | 10 | Контрольное чтение после отката | 4096 байт, все нули, SHA-256 `ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7`, ненулевых байт: 0 |
 | 11 | Возврат к обычной загрузке | После передёргивания USB и разъёма аккумулятора телефон загрузился в MIUI 14; состояние снова `locked`/`green` |
-| 12 | Поиск (Google, Google AI Mode) и статический анализ `abl.elf` | Первичный разбор выполнен, дизассемблирование впереди; см. разделы 4–5 |
+| 12 | Поиск (Google, Google AI Mode) и статический анализ `abl.elf`/`xbl.elf` | Разобраны обработчики unlock/lock, `MiTokenDxe` и путь через Verified Boot; см. разделы 4–5 |
 
 ### 3.2. Точный паттерн, который писали в `devinfo`
 
@@ -150,16 +150,17 @@
 Подробности и точные смещения — в [docs/abl-xbl-analysis.md](docs/abl-xbl-analysis.md). Кратко на 30.12.2026:
 
 - Стоковый `abl.elf` (208 896 Б) — ELF32 (ARM). Полезная нагрузка лежит в UEFI Firmware Volume (`_FVH` по смещению `0x3028`) и сжата LZMA (GUID `EE4E5898-3914-4259-9D6E-DC7BD79403CF`).
-- После распаковки получено 897 224 Б внутреннего FV с UEFI-приложением `LinuxLoader` (PE32+, AArch64). В нём найдены строки:
-  - `ANDROID-BOOT!`, `androidboot.verifiedbootstate=`, `orange`, `yellow`, `State: Unlocked, AvbSlotVerify returned %a, continue boot`;
-  - `IsAllowUnlock is %d`, `Flashing Unlock is not allowed`, `unlocked!`;
-  - `Error Get Token Length: %r`, `Token Length: %d`, `Error Get Token: %r`, `token`, `Error Verify Token: %r`, `Token Verify Failed, Reboot the device`;
-  - `Error Locate Token Protocol`, `Error Locate MiToken Protocol: %r`, `MiToken: Locate EfiChipinfo Protocol Failed`;
-  - `[Loren]SetDeviceUnlockValue(UNLOCK, FALSE);`, `[Loren]SetDeviceUnlockValue(UNLOCK_CRITICAL, FALSE);`, `Unable set the unlock value: %r`;
-  - `Error Verify Edl Token: %r`, `Edl Token Verify Failed`, `Flashing is not allowed in Lock State`.
-- `xbl.elf` (3 992 896 Б, ELF64) содержит цепочки сертификатов Xiaomi, строки `APPSBL`, `OEM_MISC`, `SecBoot`, `PIL`, LZMA-декомпрессор и ресурсы `redmi_lock.bmp.gz`, `redmi_unlock.bmp.gz`, `unlock.bmp.gz`, `destroyed.bmp.gz`. Рабочая гипотеза: XBL загружает и проверяет подпись ABL, поэтому просто пропатчить `abl` не выйдет — сначала нужно проверить это экспериментально и задокументировать.
+- После распаковки получено 897 224 Б внутреннего FV с UEFI-приложением `LinuxLoader` (PE32+, AArch64). Разобрана таблица fastboot-команд и обработчики:
+  - `flashing unlock` / `oem unlock` (RVA `0x37D6C`) ищет протокол `MiToken` (GUID `0C00A314-11A1-4D7A-A5C8-70BD5F88E7DF`), запрашивает у него токен (метод `+8`; при нулевом буфере возвращается требуемый размер `0x80`), затем вызывает метод `+0x10` — `VerifyToken(iface, token, payload, payload_len)`, где `payload` — данные, переданные с fastboot-командой. При ошибке проверки — `Token Verify Failed, Reboot the device` и перезагрузка без изменения состояния; при успехе — сброс состояния, `SetDeviceUnlockValue(0, 1)`, `SetDeviceUnlockValue(1, 1)` и перезагрузка в recovery с очисткой данных. Проверок `devinfo` или `IsAllowUnlock` в этом обработчике нет.
+  - `flashing lock` / `oem lock` (RVA `0x37FAC`) читает флаги `UNLOCK`/`UNLOCK_CRITICAL` и при необходимости сбрасывает их через `SetDeviceUnlockValue`; токен не нужен.
+  - `flash:` (RVA `0x36514`) запрещает запись в заблокированном состоянии (`Flashing is not allowed in Lock State`) и для критических/защищённых разделов.
+- `SetDeviceUnlockValue` (`0x27BC8`) пишет байт в блок состояния `0xCFF98` (`+0xD` — `UNLOCK`, `+0xE` — `UNLOCK_CRITICAL`) и сохраняет буфер `0xA18` байт через протокол Qualcomm Verified Boot (GUID `8E5EFF91-21B6-47D3-AF2B-C15A01E020EC`, метод `+8`). В XBL его реализует `VerifiedBootDxe`; в строках модуля упоминаются транспорт `devinfo` и RPMB. `flashing get_unlock_ability` берёт значение из глобальной переменной по RVA `0xD8BF8`.
+- `xbl.elf` (3 992 896 Б, ELF64): внутри FV (смещение `0x79480`) найден gzip-контейнер, после распаковки — вложенный FV с DXE-модулем `MiTokenDxe`. Он реализует тот же GUID протокола:
+  - `GetToken`: собирает бинарный токен (для `lemon` — 36 байт: заголовок `55 01 01 <длина>`, 16 случайных байт через UEFI RNG, кодовое имя `lemon`/`lime`/`citrus`/`pomelo`, 4 байта серийного номера из `EfiChipinfo`) и кодирует его URL-safe base64;
+  - `VerifyToken`: проверяет RSA-подпись (ключ по RVA `0xA850`, 131 двойное слово, экспонента `0x10001`). Слова ключа **побайтно совпадают** с `extracted_key` из разбора `4B5F5F4B/Xiaomi-bootloader` (другой телефон, `ginkgo`).
+- В XBL есть сертификаты Xiaomi, строки `APPSBL`, `SecBoot`, `PIL` и ресурсы `*_lock.bmp.gz`/`*_unlock.bmp.gz`. Рабочая гипотеза (вторичный вывод, на устройстве не проверялась): XBL аутентифицирует ABL по подписи, поэтому патч `abl` без валидной подписи не загрузится. Это следующий эксперимент — только после отдельного согласования, с EDL-бэкапом разделов и откатом.
 
-Для следующего шага нужен дизассемблер (capstone и т.п.) — разобрать функции около строк токен-проверки.
+Статический анализ выполнялся собственным минимальным дизассемблером AArch64 (в репозиторий не входит, лежит в `_work/abl_analysis/`).
 
 ---
 
@@ -183,7 +184,7 @@
 
 Пока ничего из этого не выполнялось; каждый шаг требует отдельного согласования и резервной копии.
 
-1. Дочитать статический анализ ABL: найти код `IsAllowUnlock`, обработчик `flashing unlock`, проверку токена и `SetDeviceUnlockValue`, понять формат токена и где он хранится.
+1. При необходимости дочитать оставшиеся детали статического анализа (обработчик `getvar:` и функцию с `IsAllowUnlock`, EDL-токен в `oem edl`, фактический транспорт `VerifiedBootDxe` на `lemon`).
 2. Снять через EDL резервные копии `abl`, `ablbak`, `xbl`, `xbl_config`, `devinfo`, `misc`, `oem_misc1` (если есть) и сверить с стоковыми образами V14.
 3. Проверить гипотезу об аутентификации ABL в XBL: пропатченный ABL → ожидаемый отказ подписи → зафиксировать поведение (экран/EDL/загрузка) → вернуть оригинал через EDL. Это даст материал для публикации даже при отрицательном результате.
 4. Если найдётся логическая лазейка в ABL без нарушения подписи (скрытая fastboot-команда, ошибка в проверке токена/флагов) — проверить её и описать.

@@ -156,10 +156,15 @@
 
 Выполнен без записи в телефон (см. [abl-xbl-analysis.md](abl-xbl-analysis.md)):
 
-- `abl.elf` распакован: UEFI FV → LZMA → внутренний FV 897 224 Б.
-- Найдены строки токен-проверки, `SetDeviceUnlockValue`, `ANDROID-BOOT!`, `verifiedbootstate` и др.
-- `xbl.elf` содержит сертификаты Xiaomi, `APPSBL`, `SecBoot`, `PIL`, LZMA-декомпрессор, ресурсы `*_lock.bmp.gz` / `*_unlock.bmp.gz`.
-- Следующий шаг — дизассемблирование и проверка гипотезы об аутентификации ABL в XBL.
+- `abl.elf` распакован: UEFI FV → LZMA → внутренний FV 897 224 Б с `LinuxLoader` (PE32+, AArch64).
+- Найдена и разобрана таблица fastboot-команд (RVA `0xBD048`).
+- `flashing unlock` / `oem unlock` (RVA `0x37D6C`): через протокол `MiToken` (GUID `0C00A314-11A1-4D7A-A5C8-70BD5F88E7DF`) запрашивается токен (метод `+8`), затем вызывается `VerifyToken` (метод `+0x10`) с переданным с fastboot payload. При ошибке — `Token Verify Failed, Reboot the device` и перезагрузка; при успехе — `ResetDeviceState`, `SetDeviceUnlockValue(0, 1)`, `SetDeviceUnlockValue(1, 1)` и перезагрузка в recovery с очисткой данных. Проверки `devinfo`/`IsAllowUnlock` в обработчике нет.
+- `flashing lock` / `oem lock` (RVA `0x37FAC`) сбрасывает `UNLOCK`/`UNLOCK_CRITICAL` через `SetDeviceUnlockValue` (RVA `0x27BC8`) без токена.
+- `SetDeviceUnlockValue` пишет блок состояния `0xCFF98` (буфер `0xA18` байт) через протокол Qualcomm Verified Boot (GUID `8E5EFF91-21B6-47D3-AF2B-C15A01E020EC`, метод `+8`). В XBL его реализует `VerifiedBootDxe`; в строках модуля упоминаются транспорт `devinfo` и RPMB.
+- `flash:` (RVA `0x36514`) запрещает запись в заблокированном состоянии и для критических/защищённых разделов.
+- `xbl.elf` распакован до вложенного FV; найден DXE-модуль `MiTokenDxe` с тем же GUID протокола. `GetToken` собирает бинарный токен (для `lemon` — 36 байт: заголовок, 16 случайных байт RNG, кодовое имя `lemon`, 4 байта серийного номера `EfiChipinfo`) и кодирует его URL-safe base64. `VerifyToken` проверяет RSA-подпись ключом по RVA `0xA850` (131 слово, экспонента `0x10001`); слова ключа побайтно совпадают с `extracted_key` из `4B5F5F4B/Xiaomi-bootloader` (`ginkgo`).
+- `xbl.elf` также содержит цепочки сертификатов Xiaomi, строки `APPSBL`, `SecBoot`, `PIL`, LZMA-декомпрессор и ресурсы `*_lock.bmp.gz` / `*_unlock.bmp.gz`.
+- Вывод: патч `devinfo` не мог разблокировать телефон, так как обработчик unlock не читает `devinfo` и требует валидную подпись токена. Следующий шаг — экспериментальная проверка гипотезы об аутентификации ABL в XBL (требует отдельного согласования и EDL-бэкапа).
 
 ## Текущее состояние
 
